@@ -430,6 +430,20 @@ async function initDb() {
       ALTER TABLE crm_integration_config ADD COLUMN IF NOT EXISTS is_active   BOOLEAN   DEFAULT true;
       ALTER TABLE crm_integration_config ADD COLUMN IF NOT EXISTS extra_config JSONB    DEFAULT '{}';
       ALTER TABLE crm_integration_config ADD COLUMN IF NOT EXISTS created_at  TIMESTAMP DEFAULT NOW();
+      CREATE TABLE IF NOT EXISTS crm_capi_log (
+        id          SERIAL PRIMARY KEY,
+        company_id  INT,
+        lead_id     INT,
+        event_name  VARCHAR(60),
+        event_id    VARCHAR(120),
+        status      VARCHAR(12),
+        http_status INT,
+        error       TEXT,
+        fbtrace_id  VARCHAR(60),
+        created_at  TIMESTAMP DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_capi_log_company ON crm_capi_log (company_id, id DESC);
+      CREATE INDEX IF NOT EXISTS idx_capi_log_event   ON crm_capi_log (company_id, event_id);
       ALTER TABLE crm_voip_config        ADD COLUMN IF NOT EXISTS company_id  INT;
       ALTER TABLE crm_voip_config        ADD COLUMN IF NOT EXISTS subdomain   VARCHAR(100);
       ALTER TABLE crm_users              ADD COLUMN IF NOT EXISTS moizvonki_email VARCHAR(255);
@@ -786,6 +800,7 @@ app.post('/api/webhook/sheets', async (req, res) => {
       'name','phone','email','region','city','note','comment',
       'company_slug','slug','company','source','row_index','rowindex',
       'ad_name','form_name', // crm_lead'ning o'z ustunlariga yoziladi
+      'meta_lead_id',        // quyida tozalanib custom_data.meta_lead_id ga yoziladi (CAPI lead_id uchun)
     ]);
     const adName   = String(body.ad_name   || '').trim().slice(0, 255) || null;
     const formName = String(body.form_name || '').trim().slice(0, 255) || null;
@@ -796,6 +811,9 @@ app.post('/api/webhook/sheets', async (req, res) => {
       if (v == null || v === '' || (typeof v === 'object' && Array.isArray(v) && !v.length)) continue;
       customDataSheets[k] = typeof v === 'object' ? JSON.stringify(v) : String(v);
     }
+    // Meta Lead Ads ID ("l:2615049168914961" → "2615049168914961") — Meta CAPI lead_id uchun
+    const metaLeadIdDigits = String(body.meta_lead_id || '').replace(/\D/g, '');
+    if (/^\d{10,20}$/.test(metaLeadIdDigits)) customDataSheets.meta_lead_id = metaLeadIdDigits;
 
     const inserted = await req.db.query(
       `INSERT INTO crm_lead
@@ -944,6 +962,7 @@ app.put   ('/api/integrations/meta-capi',       metaCapiController.saveConfig);
 app.delete('/api/integrations/meta-capi',       metaCapiController.deleteConfig);
 app.post  ('/api/integrations/meta-capi/test',  metaCapiController.testEvent);
 app.post  ('/api/integrations/meta-capi/send',  metaCapiController.sendEvent);
+app.get   ('/api/integrations/meta-capi/log',   metaCapiController.getLog);
 
 // DELETE /api/integrations/:platform — disconnect ALL of a platform
 app.delete('/api/integrations/:platform', async (req, res) => {
@@ -1326,7 +1345,7 @@ app.post('/api/public/leads', async (req, res) => {
 
     // Meta CAPI — Tashqi forma orqali kelgan lead. Eng muhim CAPI nuqtasi:
     // Facebook Ads ROI shu yerdan hisoblanadi (server-side, ad-blockerlardan o'tib).
-    metaCapiController._send(req.db, cid, 'Lead', {
+    metaCapiController._sendLeadCreated(req.db, cid, {
       id: newId,
       name: name.trim(),
       email,

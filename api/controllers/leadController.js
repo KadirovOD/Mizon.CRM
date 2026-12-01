@@ -140,11 +140,13 @@ exports.createLead = async (req, res) => {
     runTrigger(req.db, 'lead_created', lead, {});
 
     // Meta CAPI — fire-and-forget Lead event (lead saqlash bloklanmasin)
-    metaCapi._send(req.db, cid, 'Lead', {
+    metaCapi._sendLeadCreated(req.db, cid, {
       id: lead.id,
       name: lead.name,
       email: lead.email,
       phone: lead.phone,
+      facebook_lead_id: lead.facebook_lead_id,
+      custom_data: lead.custom_data,
     }, {
       event_id: `lead_${lead.id}`,
       value: 0,
@@ -170,16 +172,14 @@ exports.updateLeadFull = async (req, res) => {
   } = req.body;
 
   try {
-    // OLDIN: eski bosqichning is_won qiymatini olamiz (WON transition aniqlash uchun)
-    let oldIsWon = false;
+    // OLDIN: eski bosqichni olamiz (bosqich o'zgarganini aniqlash uchun — Meta CAPI eventi)
+    let oldStageId = null;
     if (status && !isNaN(parseInt(status))) {
       const before = await req.db.query(
-        `SELECT s.is_won
-           FROM crm_lead l LEFT JOIN crm_stage s ON l.stage_id=s.id
-          WHERE l.id=$1 AND l.company_id=$2`,
+        'SELECT stage_id FROM crm_lead WHERE id=$1 AND company_id=$2',
         [id, cid]
       );
-      oldIsWon = !!before.rows[0]?.is_won;
+      oldStageId = before.rows[0]?.stage_id ?? null;
     }
 
     // YANGI bosqich "Yo'qotildi" (is_lost) bo'lsa — sabab tanlanishi majburiy
@@ -230,8 +230,9 @@ exports.updateLeadFull = async (req, res) => {
       const newIsWon  = !!newStageRow?.is_won;
       runTrigger(req.db, 'stage_changed', updLead, { stageId: parseInt(status), stageName });
 
-      // Meta CAPI — WON ga o'tdimi? (faqat bir marta, transition'da)
-      if (!oldIsWon && newIsWon) {
+      // Meta CAPI — bosqich HAQIQATAN o'zgargan bo'lsa, sozlamadagi bosqich → event moslamasi bo'yicha
+      // (bir xil event_id ikki marta yuborilmaydi: jurnal orqali dedupe)
+      if (newStageRow && oldStageId !== parseInt(status)) {
         // Deal qiymatini custom_data ichidan topishga harakat qilamiz
         const cd = updLead.custom_data || {};
         const dealValue =
@@ -241,16 +242,17 @@ exports.updateLeadFull = async (req, res) => {
           Number(cd.summa)       ||
           Number(cd.price)       || 0;
 
-        metaCapi._send(req.db, cid, 'Purchase', {
+        metaCapi._sendStage(req.db, cid, {
           id: updLead.id,
           name: updLead.name,
           email: updLead.email,
           phone: updLead.phone,
+          facebook_lead_id: updLead.facebook_lead_id,
+          custom_data: updLead.custom_data,
         }, {
-          event_id: `purchase_${updLead.id}`,
-          value: dealValue,
-          currency: 'UZS',
-        }).catch(e => console.error('[CAPI] Purchase event failed:', e.message));
+          id: parseInt(status),
+          is_won: newIsWon,
+        }, dealValue).catch(e => console.error('[CAPI] Stage event failed:', e.message));
       }
     }
     res.json({ success: true, lead: updLead });
