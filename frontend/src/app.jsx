@@ -1783,12 +1783,14 @@
                 `  'ad_name':'ad_name', 'form_name':'form_name',`,
                 `  'campaign_name':'campaign_name', 'adset_name':'adset_name',`,
                 `  'platform':'platform', 'lead_status':'lead_status',`,
-                `  'created_time':'meta_created_time'`,
+                `  'created_time':'meta_created_time',`,
+                `  // Meta lead ID ("l:2615...") — Meta Conversions API (CAPI) eventlarini lidga bog'lash uchun`,
+                `  'id':'meta_lead_id', 'lead_id':'meta_lead_id', 'leadgen_id':'meta_lead_id'`,
                 `};`,
                 ``,
                 `// MUTLAQO E'TIBORSIZ ustunlar (texnik ID'lar) — CRM'ga yuborilmaydi`,
                 `const SKIP_HEADERS = [`,
-                `  'id','lead_id','leadgen_id','created_date','updated_time',`,
+                `  'created_date','updated_time',`,
                 `  'ad_id','adset_id','campaign_id','form_id','page_id','page_name',`,
                 `  'is_organic','partner_name','partner','source','status'`,
                 `];`,
@@ -1902,6 +1904,9 @@
                 `    if (!rawPhone) {`,
                 `      for (var k = 0; k < row.length; k++) {`,
                 `        if (k === colIdx['phone_uz'] || k === colIdx['phone_meta']) continue;`,
+                `        // Texnik ustunlar (id, ad_id, created_time...) telefon bo'lishi mumkin emas`,
+                `        var hk = (headers[k] || '').toString().toLowerCase().trim();`,
+                `        if (META_FIELDS[hk] || SKIP_HEADERS.indexOf(hk) >= 0) continue;`,
                 `        var cand = cleanPhone(row[k] || '');`,
                 `        if (looksLikePhone(cand)) { rawPhone = cand; break; }`,
                 `      }`,
@@ -2073,29 +2078,55 @@
               const [saving, setSaving] = useState(false);
               const [tStat, setTStat] = useState(null); // null | 'loading' | {ok|err, msg, details}
               const [showToken, setShowToken] = useState(false);
+              const [stages, setStages] = useState([]);          // kompaniya bosqichlari
+              const [stageEvents, setStageEvents] = useState({}); // { stageId: 'EventNomi' }
+              const [leadCreated, setLeadCreated] = useState('Lead'); // '' = yuborilmaydi
+              const [leadMode, setLeadMode] = useState('web');   // 'web' | 'crm'
+              const [capiLog, setCapiLog] = useState(null);      // { rows, stats }
+
+              const loadLog = () => fetch('/api/integrations/meta-capi/log', {headers:authH()})
+                .then(r=>r.ok?r.json():null).then(d => { if (d) setCapiLog(d); }).catch(()=>{});
 
               useEffect(() => {
-                fetch('/api/integrations/meta-capi', {headers:authH()}).then(r=>r.ok?r.json():null).then(d => {
+                Promise.all([
+                  fetch('/api/integrations/meta-capi', {headers:authH()}).then(r=>r.ok?r.json():null).catch(()=>null),
+                  fetch('/api/stages', {headers:authH()}).then(r=>r.ok?r.json():null).catch(()=>null),
+                ]).then(([d, st]) => {
+                  const list = (st && st.stages) || [];
+                  setStages(list);
                   if (!d) return;
                   setCfg(d);
                   if (d.configured) {
                     setPixelId(d.pixel_id || '');
                     setTestEventCode(d.test_event_code || '');
-                    // Token o'zgaruvchisini bo'sh qoldiramiz — eski token DB'da saqlangan, qaytadan kiritmasdan saqlanmaydi
+                    setLeadMode(d.lead_mode === 'crm' ? 'crm' : 'web');
+                    const lc = d.event_mapping && d.event_mapping.lead_created;
+                    setLeadCreated(lc === undefined || lc === null ? 'Lead' : lc);
+                    if (d.stage_events) setStageEvents(d.stage_events);
+                    else {
+                      // Eski sozlama: faqat "yutildi" bosqichi → Purchase
+                      const won = list.find(s => s.is_won);
+                      setStageEvents(won ? {[won.id]: (d.event_mapping && d.event_mapping.won) || 'Purchase'} : {});
+                    }
+                    loadLog();
+                    // Token o'zgaruvchisini bo'sh qoldiramiz — eski token DB'da saqlangan, bo'sh qoldirilsa eskisi saqlanadi
                   }
-                }).catch(()=>{});
+                });
               }, []);
 
               const saveCapi = async () => {
                 if (!pixelId.trim()) return flash('❌ Pixel ID majburiy');
-                // Yangi ulashda token majburiy, mavjudni yangilashda token bo'sh bo'lsa — eskisi saqlanadi (lekin backend hozir bunga ruxsat bermaydi, shuning uchun majburiy)
-                if (!accessToken.trim()) return flash('❌ Access Token majburiy. Events Manager → Pixel → Settings → Generate');
+                // Yangi ulashda token majburiy; mavjudni yangilashda bo'sh qoldirilsa eskisi saqlanadi
+                if (!cfg?.configured && !accessToken.trim()) return flash('❌ Access Token majburiy. Events Manager → Pixel → Settings → Generate');
                 setSaving(true);
                 try {
                   const r = await fetch('/api/integrations/meta-capi', {method:'PUT', headers:authH(), body:JSON.stringify({
                     pixel_id: pixelId.trim(),
-                    access_token: accessToken.trim(),
+                    access_token: accessToken.trim() || undefined,
                     test_event_code: testEventCode.trim() || null,
+                    stage_events: stageEvents,
+                    lead_mode: leadMode,
+                    lead_created_event: leadCreated.trim(),
                   })});
                   const d = await r.json();
                   if (!r.ok) throw new Error(d.error || 'Saqlash xatosi');
@@ -2183,7 +2214,46 @@
                   <div style={{marginBottom:'12px'}}>
                     <span className="label-sm">Test Event Code (ixtiyoriy — diagnostika uchun)</span>
                     <input className="input-base" type="text" placeholder="TEST12345" value={testEventCode} onChange={e=>setTestEventCode(e.target.value)} style={{marginBottom:0,fontFamily:'monospace'}}/>
-                    <div style={{fontSize:'10px',color:'var(--text-muted)',marginTop:'3px'}}>Events Manager → "Test Events" tabidan oling. Faqat sinov uchun!</div>
+                    <div style={{fontSize:'10px',color:'var(--text-muted)',marginTop:'3px'}}>Events Manager → "Test Events" tabidan oling. Faqat sinov uchun! Real eventlar uchun bo'sh qoldiring.</div>
+                  </div>
+
+                  {/* Yangi lid eventi */}
+                  <div style={{marginBottom:'12px'}}>
+                    <span className="label-sm">Yangi lid yaratilganda yuboriladigan event</span>
+                    <input className="input-base" type="text" list="capi-event-names" placeholder="Lead (bo'sh = yuborilmaydi)" value={leadCreated} onChange={e=>setLeadCreated(e.target.value)} style={{marginBottom:0}}/>
+                    <div style={{fontSize:'10px',color:'var(--text-muted)',marginTop:'3px'}}>Qo'lda, API yoki veb-forma orqali yaratilgan lidlar uchun. Meta Lead Ads/Sheets lidlari uchun bo'sh qoldiring — Meta ularni o'zi biladi.</div>
+                  </div>
+
+                  {/* Bosqich → event moslamasi */}
+                  <div style={{marginBottom:'12px'}}>
+                    <span className="label-sm">Bosqich → Meta event</span>
+                    <div style={{fontSize:'10px',color:'var(--text-muted)',margin:'0 0 6px'}}>Lid shu bosqichga o'tganda Meta'ga event yuboriladi. Bo'sh qoldirilsa — yuborilmaydi. Har bir lid uchun bitta bosqich eventi faqat bir marta ketadi.</div>
+                    <datalist id="capi-event-names">
+                      {['Lead','Contact','Schedule','QualifiedLead','SubmitApplication','CompleteRegistration','Purchase'].map(n=><option key={n} value={n}/>)}
+                    </datalist>
+                    {stages.length === 0 && <div style={{fontSize:'11px',color:'var(--text-muted)'}}>Bosqichlar yuklanmadi.</div>}
+                    {stages.map(s => (
+                      <div key={s.id} style={{display:'flex',alignItems:'center',gap:'8px',marginBottom:'6px'}}>
+                        <div style={{flex:1,fontSize:'12px',color:'var(--text-secondary)',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>
+                          {s.name}{s.is_won && <span style={{marginLeft:'6px',fontSize:'10px',color:'#01a750',fontWeight:700}}>YUTILDI</span>}{s.is_lost && <span style={{marginLeft:'6px',fontSize:'10px',color:'#ef4444',fontWeight:700}}>YO'QOTILDI</span>}
+                        </div>
+                        <input className="input-base" type="text" list="capi-event-names" placeholder="—" value={stageEvents[s.id] || ''}
+                          onChange={e=>{ const v=e.target.value; setStageEvents(prev=>{ const n={...prev}; if (v.trim()) n[s.id]=v; else delete n[s.id]; return n; }); }}
+                          style={{marginBottom:0,width:'180px'}}/>
+                      </div>
+                    ))}
+                    <div style={{fontSize:'10px',color:'var(--text-muted)',marginTop:'3px'}}>Event nomi faqat lotin harflari, raqam, _ va bo'shliqdan iborat bo'lishi kerak. "Yutildi" bosqichiga <b>Purchase</b> qo'ying — summa lid kartasidagi <code>deal_amount</code>/<code>summa</code> maydonidan olinadi.</div>
+                  </div>
+
+                  {/* Conversion Leads rejimi */}
+                  <div style={{marginBottom:'12px'}}>
+                    <label style={{display:'flex',alignItems:'flex-start',gap:'8px',cursor:'pointer'}}>
+                      <input type="checkbox" checked={leadMode==='crm'} onChange={e=>setLeadMode(e.target.checked?'crm':'web')} style={{marginTop:'3px'}}/>
+                      <span style={{fontSize:'12px',color:'var(--text-secondary)'}}>
+                        <b>Conversion Leads (CRM dataset)</b> rejimi
+                        <span style={{display:'block',fontSize:'10px',color:'var(--text-muted)',marginTop:'2px',lineHeight:'1.5'}}>Faqat Meta lead ID'si bor lidlar uchun (Meta Lead Ads → Sheets). Event <code>lead_id</code> va <code>event_source=crm</code> bilan ketadi. Buning uchun Events Manager'da <b>CRM turidagi dataset</b> yaratib, uning ID'sini yuqoriga kiriting. Pixel ID bilan ishlatmang.</span>
+                      </span>
+                    </label>
                   </div>
 
                   {/* Test natijasi */}
@@ -2212,11 +2282,43 @@
                     )}
                   </div>
 
+                  {/* Yuborilgan eventlar jurnali */}
+                  {cfg?.configured && (
+                    <div style={{marginTop:'16px'}}>
+                      <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:'6px'}}>
+                        <span className="label-sm" style={{margin:0}}>Oxirgi eventlar</span>
+                        <button onClick={loadLog} style={{background:'none',border:'none',color:CAPI,cursor:'pointer',fontSize:'11px',fontWeight:600}}>Yangilash</button>
+                      </div>
+                      {capiLog?.stats && (
+                        <div style={{fontSize:'11px',color:'var(--text-muted)',marginBottom:'6px'}}>
+                          So'nggi 7 kun: <b style={{color:'#01a750'}}>{capiLog.stats.ok} muvaffaqiyatli</b>
+                          {capiLog.stats.error > 0 && <>, <b style={{color:'#ef4444'}}>{capiLog.stats.error} xato</b></>}
+                        </div>
+                      )}
+                      {(!capiLog || capiLog.rows.length === 0) ? (
+                        <div style={{fontSize:'11px',color:'var(--text-muted)'}}>Hali event yuborilmagan.</div>
+                      ) : (
+                        <div style={{maxHeight:'180px',overflowY:'auto',border:'1px solid var(--outline-variant)',borderRadius:'8px'}}>
+                          {capiLog.rows.map(r => (
+                            <div key={r.id} style={{display:'flex',gap:'8px',alignItems:'baseline',padding:'6px 10px',fontSize:'11px',borderBottom:'1px solid var(--outline-variant)'}}>
+                              <span style={{color:r.status==='ok'?'#01a750':'#ef4444',fontWeight:700}}>{r.status==='ok'?'✓':'✗'}</span>
+                              <span style={{fontWeight:600}}>{r.event_name}</span>
+                              <span style={{color:'var(--text-muted)'}}>lid #{r.lead_id || '—'}</span>
+                              <span style={{color:'var(--text-muted)',marginLeft:'auto',whiteSpace:'nowrap'}}>{new Date(r.created_at).toLocaleString()}</span>
+                              {r.error && <span style={{color:'#ef4444',flexBasis:'100%'}}>{r.error}</span>}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {/* Foydali ma'lumot */}
                   <div style={{marginTop:'16px',padding:'10px 12px',background:'rgba(24,119,242,0.05)',border:'1px solid rgba(24,119,242,0.15)',borderRadius:'8px',fontSize:'11px',color:'var(--text-muted)',lineHeight:'1.6'}}>
                     <div style={{fontWeight:700,color:CAPI,marginBottom:'4px',display:'flex',alignItems:'center',gap:'5px'}}><span className="material-symbols-outlined" style={{fontSize:'15px'}}>info</span>Qachon eventlar yuboriladi?</div>
-                    Hozircha qo'lda Test orqali. Avtomatik triggerlar (lead WON → Purchase, lead yaratilganda → Lead) keyingi versiyada qo'shiladi.
-                    Yuboriluvchi PII (email/telefon) Meta talabiga ko'ra SHA-256 bilan hash qilinadi.
+                    Yangi lid yaratilganda va lid yuqorida moslangan bosqichga o'tganda — avtomatik, server tomondan.
+                    Xato bo'lsa bir marta qayta uriniladi, natija "Oxirgi eventlar"da ko'rinadi.
+                    Email/telefon/ism Meta talabiga ko'ra SHA-256 bilan hash qilinadi.
                   </div>
                 </div>
               );
@@ -8057,7 +8159,8 @@ fetch('${webhookUrl}', {
         const deadlineISO = new Date(taskDateInput).toISOString(); // local → UTC ISO (timezone xatosini tuzatadi)
         const targetLead = {...base, deadline:deadlineISO, taskDescription:taskDescInput||'Izohsiz vazifa', taskAssignee:assignee,
           chatLogs:[...base.chatLogs,{type:'sys', isTask:true, date:new Date().toISOString(), by:authUser.username, assignee,
-            description: taskDescInput||'',
+            description: taskDescInput||'', deadline: deadlineISO, // har kartochka o'z muddatini saqlaydi
+
             text:`📌 Vazifa: "${taskDescInput||'Izohsiz vazifa'}" → ${new Date(taskDateInput).toLocaleString()}`}]};
         setLeads(prev=>prev.map(l => l.id==id ? targetLead : l));
         setTaskDateInput(''); setTaskDescInput(''); setTaskAssignee(''); setShowTaskInput(false); setHasUnsavedChanges(true);
@@ -9037,19 +9140,34 @@ fetch('${webhookUrl}', {
                           const isTaskLog = log.type === 'sys' && (log.isTask ||
                             (log.text && (log.text.startsWith('📌') || log.text.includes('Vazifa ochildi') || log.text.includes('Vazifa belgilandi'))));
                           if (isTaskLog) {
-                            // Bu vazifa keyinchalik yakunlanganmi? idx dan keyin '✅' yozuvi bor bo'lsa — yakunlangan
-                            const completedAfter = selectedLeadData.chatLogs.slice(idx + 1).some(
-                              lg => lg.type === 'sys' && lg.text && lg.text.startsWith('✅')
-                            );
-                            const taskStillActive = !!selectedLeadData.deadline && !completedAfter;
+                            // Lidda bir vaqtda FAQAT BITTA faol vazifa bo'ladi (lid.deadline) — u eng OXIRGI vazifa kartochkasiga tegishli.
+                            // Avval holat umumiy lid.deadline'ga qarab hisoblanardi: ✅ yozuvi bo'lmagan hamma eski
+                            // kartochkalar bir vaqtda "faol" ko'rinib, joriy sanani ko'rsatardi va bittasi yakunlansa hammasi yopilardi.
+                            const _logs = selectedLeadData.chatLogs;
+                            const _isTaskEntry = (lg) => lg.type === 'sys' && (lg.isTask ||
+                              (lg.text && (lg.text.startsWith('📌') || lg.text.includes('Vazifa ochildi') || lg.text.includes('Vazifa belgilandi'))));
+                            const _isDoneEntry = (lg) => lg.type === 'sys' && (lg.isTaskComplete || (lg.text && lg.text.startsWith('✅')));
+                            let _nextTaskIdx = -1;
+                            for (let q = idx + 1; q < _logs.length; q++) { if (_isTaskEntry(_logs[q])) { _nextTaskIdx = q; break; } }
+                            const isLatestTask = _nextTaskIdx === -1;
+                            // Shu vazifadan keyin (keyingi vazifagacha) yakunlash yozuvi bormi?
+                            const completedAfter = _logs.slice(idx + 1, isLatestTask ? undefined : _nextTaskIdx).some(_isDoneEntry);
+                            const taskStillActive = !!selectedLeadData.deadline && isLatestTask && !completedAfter;
+                            const taskStatus = taskStillActive ? 'active' : (completedAfter ? 'done' : 'replaced');
+                            // Faol vazifa uchun — lidning joriy muddati; eskilari uchun — o'zi yaratilgandagi muddat
+                            const taskDeadline = taskStillActive ? selectedLeadData.deadline : log.deadline;
                             const isCompleting = inlineCompleteId === idx;
                             return (
-                              <div key={idx} style={{padding:'10px 14px', background:'rgba(245,158,11,0.08)', border:'1px solid rgba(245,158,11,0.3)', borderRadius:'10px'}}>
+                              <div key={idx} style={{padding:'10px 14px', background:'rgba(245,158,11,0.08)', border:'1px solid rgba(245,158,11,0.3)', borderRadius:'10px', opacity: taskStillActive ? 1 : 0.6}}>
                                 <div style={{display:'flex', alignItems:'flex-start', gap:'8px'}}>
                                   <span className="material-symbols-outlined" style={{fontSize:'16px', color:'#f59e0b', flexShrink:0, marginTop:'1px'}}>task_alt</span>
                                   <div style={{flex:1, minWidth:0}}>
                                     <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', gap:'8px', flexWrap:'wrap'}}>
-                                      <div style={{fontSize:'11px', fontWeight:700, color:'#f59e0b'}}>Vazifa belgilandi</div>
+                                      <div style={{fontSize:'11px', fontWeight:700, color:'#f59e0b'}}>
+                                        Vazifa belgilandi
+                                        {taskStatus === 'done'     && <span style={{marginLeft:'8px', fontSize:'10px', color:'#01a750'}}>✓ Yakunlandi</span>}
+                                        {taskStatus === 'replaced' && <span style={{marginLeft:'8px', fontSize:'10px', color:'var(--text-muted)'}}>Almashtirilgan</span>}
+                                      </div>
                                       <span style={{fontSize:'10px', color:'var(--text-muted)', whiteSpace:'nowrap', flexShrink:0}}>
                                         {log.by && <span style={{color:'var(--primary)', fontWeight:600}}>{log.by} · </span>}
                                         {dt}
@@ -9060,9 +9178,9 @@ fetch('${webhookUrl}', {
                                         : log.text.replace(/^📌 Vazifa:\s*"?/,'').replace(/"?\s*→.*$/,'').trim();
                                       return desc ? <div style={{fontSize:'12px',color:'var(--text-main)',lineHeight:1.4,marginTop:'3px'}}>📝 {desc}</div> : null;
                                     })()}
-                                    {taskStillActive && selectedLeadData.deadline && (
+                                    {taskDeadline && (
                                       <div style={{fontSize:'10px', color:'var(--text-muted)', marginTop:'3px'}}>
-                                        ⏰ {new Date(selectedLeadData.deadline).toLocaleString('uz-UZ', {day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'})}
+                                        ⏰ {new Date(taskDeadline).toLocaleString('uz-UZ', {day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'})}
                                       </div>
                                     )}
                                     {log.assignee && <div style={{fontSize:'10px', color:'var(--text-muted)', marginTop:'2px'}}>👤 {log.assignee}</div>}
