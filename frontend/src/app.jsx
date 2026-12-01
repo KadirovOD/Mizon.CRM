@@ -465,7 +465,7 @@
                 const leadCnt = countLeadsInStage(col.id);
                 const isHiddenInKanban = !!(col.is_won || col.is_lost);
                 return (
-                <div key={col.id}
+                <div key={col.id} className="stage-row"
                   draggable
                   onDragStart={()=>setDragIdx(idx)}
                   onDragOver={e=>e.preventDefault()}
@@ -7099,6 +7099,9 @@ fetch('${webhookUrl}', {
       const [activeTab, setActiveTab] = useState(() => localStorage.getItem('mizon_activeTab') || 'dashboard');
       const [settingsActiveTab, setSettingsActiveTab] = useState(() => localStorage.getItem('mizon_settingsTab') || 'users');
       const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+      // Mobil: lid panelida "Ma'lumot" / "Yozishma" ko'rinishi (desktopda ikkala ustun yonma-yon)
+      const [leadMobileTab, setLeadMobileTab] = useState('profile');
+      const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
       const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
         try { return localStorage.getItem('mizon_sidebarCollapsed') === '1'; } catch { return false; }
       });
@@ -7333,6 +7336,13 @@ fetch('${webhookUrl}', {
         if (selectedLeadId != null) localStorage.setItem('mizon_selectedLeadId', String(selectedLeadId));
         else localStorage.removeItem('mizon_selectedLeadId');
       }, [selectedLeadId]);
+      // Mobil: yangi lid ochilganda "Ma'lumot" tabidan boshlaymiz; "Yozishma"ga o'tganda oxirgi xabarga tushamiz
+      useEffect(() => { setLeadMobileTab('profile'); }, [selectedLeadId]);
+      useEffect(() => {
+        if (leadMobileTab !== 'chat') return;
+        const t = setTimeout(() => { const el = chatLogsRef.current; if (el) el.scrollTop = el.scrollHeight; }, 30);
+        return () => clearTimeout(t);
+      }, [leadMobileTab]);
 
       // ── Chat oynasi ochilganda eng oxirgi (yangi) xabarga aylantirish ──
       const chatLogsRef = useRef(null);
@@ -8509,7 +8519,7 @@ fetch('${webhookUrl}', {
         if (leadId) handleStatusChange(leadId, targetStatus);
       };
 
-      const tabTitles = { dashboard: 'Boshqaruv paneli', leads: 'Sotuv Varonkasi', callcenter: 'Call Center', tasks: 'Vazifalar', reports: 'Hisobotlar', performance: 'Xodimlar samaradorligi', marketing: 'Marketing Analitika', integrations: 'Integratsiyalar', settings: 'Sozlamalar', billing: 'Obuna va to\'lovlar' };
+      const tabTitles = { dashboard: 'Boshqaruv paneli', leads: 'Sotuv Varonkasi', callcenter: 'Call Center', tasks: 'Vazifalar', reports: 'Hisobotlar', performance: 'Xodimlar samaradorligi', marketing: 'Marketing Analitika', integrations: 'Integratsiyalar', automation: 'Avtomatizatsiya', settings: 'Sozlamalar', billing: 'Obuna va to\'lovlar' };
 
       // Filtered leads — qidiruv + manba + mas'ul + SLA
       const filteredActiveLeads = activeLeads.filter(l => {
@@ -8728,18 +8738,18 @@ fetch('${webhookUrl}', {
               {selectedLeadId && selectedLeadData ? (
                 <div className="lead-panel-overlay">
                   <div className="lead-panel-header">
-                    <div style={{display:'flex', alignItems:'center', gap:'12px'}}>
+                    <div className="lead-hdr-main" style={{display:'flex', alignItems:'center', gap:'12px'}}>
                       <div className="avatar" style={{width:'42px', height:'42px', fontSize:'15px'}}>{getInitials(selectedLeadData.name)}</div>
-                      <div>
+                      <div className="lead-hdr-name" style={{minWidth:0}}>
                         <div style={{fontSize:'11px', color:'var(--text-muted)', fontFamily:'var(--font-label)'}}>ID: {selectedLeadData.id} · {selectedLeadData.owner}</div>
-                        <div style={{fontSize:'18px', fontWeight:700}}>{selectedLeadData.name}</div>
+                        <div className="lead-hdr-title" style={{fontSize:'18px', fontWeight:700}}>{selectedLeadData.name}</div>
                       </div>
-                      <span style={{marginLeft:'8px', fontSize:'11px', fontWeight:700, padding:'3px 10px', borderRadius:'20px', background:(colColors[selectedLeadData.status]||'#888')+'22', color:colColors[selectedLeadData.status]||'var(--text-muted)'}}>{selectedLeadData.status}</span>
+                      <span className="lead-hdr-status" style={{marginLeft:'8px', fontSize:'11px', fontWeight:700, padding:'3px 10px', borderRadius:'20px', background:(colColors[selectedLeadData.status]||'#888')+'22', color:colColors[selectedLeadData.status]||'var(--text-muted)'}}>{selectedLeadData.status}</span>
                     </div>
 
                     {/* ── Sinxronlash holati ── */}
                     {syncStatus && (
-                      <div style={{
+                      <div className="lead-sync-pill" style={{
                         display:'flex', alignItems:'center', gap:'6px',
                         padding:'5px 12px', borderRadius:'20px', fontSize:'12px', fontWeight:600,
                         animation: syncStatus !== 'saving' ? `fadeInOut ${syncStatus==='error'?'4':'2.5'}s ease forwards` : 'none',
@@ -8778,24 +8788,36 @@ fetch('${webhookUrl}', {
                       </div>
                     )}
 
+                    <div className="lead-hdr-actions" style={{display:'flex', alignItems:'center', gap:'8px', flexShrink:0}}>
                     {['CEO','SUPERADMIN'].includes(role) && (
-                      <button className="btn-danger" style={{marginRight:'8px'}} onClick={()=>handleDeleteLead(selectedLeadData.id)}>
-                        <Ico n="delete" s={14}/> Lidni o'chirish
+                      <button className="btn-danger" title="Lidni o'chirish" aria-label="Lidni o'chirish" onClick={()=>handleDeleteLead(selectedLeadData.id)}>
+                        <Ico n="delete" s={14}/> <span className="btn-label">Lidni o'chirish</span>
                       </button>
                     )}
                     {hasUnsavedChanges && role !== 'WATCHER' ? (
-                      <button className="btn-success" onClick={()=>{
+                      <button className="btn-success" title="Saqlash va yopish" aria-label="Saqlash va yopish" onClick={()=>{
                         if (selectedLeadData) applyAuditAndSave(selectedLeadData, editLeadSnapshot);
                         setEditingLead(false);
                         setSelectedLeadId(null);
                         setShowCompleteModal(false);
-                      }}><Ico n="save" s={14}/> Saqlash va Yopish</button>
+                      }}><Ico n="save" s={14}/> <span className="btn-label">Saqlash va Yopish</span></button>
                     ) : (
-                      <button className="btn-outline" onClick={()=>{setEditingLead(false);setSelectedLeadId(null);setShowCompleteModal(false);setEditLeadSnapshot(null);}}><Ico n="x" s={14}/> Yopish</button>
+                      <button className="btn-outline" title="Yopish" aria-label="Yopish" onClick={()=>{setEditingLead(false);setSelectedLeadId(null);setShowCompleteModal(false);setEditLeadSnapshot(null);}}><Ico n="x" s={14}/> <span className="btn-label">Yopish</span></button>
                     )}
+                    </div>
                   </div>
 
-                  <div className="lead-panel-body">
+                  {/* Mobil: Ma'lumot / Yozishma tablari (desktopda yashirin) */}
+                  <div className="lead-mobile-tabs" role="tablist">
+                    <button type="button" role="tab" aria-selected={leadMobileTab==='profile'} className={leadMobileTab==='profile'?'active':''} onClick={()=>setLeadMobileTab('profile')}>
+                      <span className="material-symbols-outlined">person</span> Ma'lumot
+                    </button>
+                    <button type="button" role="tab" aria-selected={leadMobileTab==='chat'} className={leadMobileTab==='chat'?'active':''} onClick={()=>setLeadMobileTab('chat')}>
+                      <span className="material-symbols-outlined">forum</span> Yozishma
+                    </button>
+                  </div>
+
+                  <div className="lead-panel-body" data-mtab={leadMobileTab}>
                     {/* PROFILE COLUMN */}
                     <div className="lead-profile-col">
                       {/* ── Varonka bosqichi (eng yuqorida, tezroq o'zgartirish uchun) ── */}
@@ -9353,8 +9375,8 @@ fetch('${webhookUrl}', {
               {activeTab === 'leads' && (
                 <div style={{display:'flex', flexDirection:'column', height:'100%'}}>
                   <div className="pipeline-header">
-                    <h2 style={{fontSize:'18px', fontWeight:700, letterSpacing:'-0.4px'}}>Sotuv Varonkasi</h2>
-                    <div style={{display:'flex', gap:'12px', alignItems:'center'}}>
+                    <h2 className="pipeline-title" style={{fontSize:'18px', fontWeight:700, letterSpacing:'-0.4px'}}>Sotuv Varonkasi</h2>
+                    <div className="pipeline-actions" style={{display:'flex', gap:'12px', alignItems:'center'}}>
                       <GlassDropdown
                         value={activePipe}
                         onChange={setActivePipe}
@@ -9382,7 +9404,7 @@ fetch('${webhookUrl}', {
                   </div>
 
                   {/* ── Filter bar ── */}
-                  <div style={{display:'flex', gap:'10px', alignItems:'center', padding:'10px 16px', background:'var(--bg-base)', borderBottom:'1px solid var(--border-light)', flexWrap:'wrap'}}>
+                  <div className={`pipeline-filterbar${mobileFiltersOpen ? ' filters-open' : ''}`} style={{display:'flex', gap:'10px', alignItems:'center', padding:'10px 16px', background:'var(--bg-base)', borderBottom:'1px solid var(--border-light)', flexWrap:'wrap'}}>
                     <label className="filter-glass search-glass">
                       <span className="material-symbols-outlined glass-icon">search</span>
                       <input
@@ -9390,6 +9412,11 @@ fetch('${webhookUrl}', {
                         value={searchQuery} onChange={e=>setSearchQuery(e.target.value)} />
                       {searchQuery && <span className="glass-clear" onClick={()=>setSearchQuery('')}><span className="material-symbols-outlined" style={{fontSize:'14px',lineHeight:1}}>close</span></span>}
                     </label>
+                    <button type="button" className={`btn-outline mobile-filter-toggle${hasActiveFilter ? ' has-active' : ''}`} onClick={()=>setMobileFiltersOpen(v=>!v)} aria-expanded={mobileFiltersOpen}>
+                      <span className="material-symbols-outlined" style={{fontSize:'18px', lineHeight:1}}>tune</span>
+                      Filtr{hasActiveFilter ? ' •' : ''}
+                    </button>
+                    <div className="pipeline-filter-extra">
                     <GlassDropdown
                       value={filterSource}
                       onChange={setFilterSource}
@@ -9431,6 +9458,7 @@ fetch('${webhookUrl}', {
                         {filteredActiveLeads.length} / {activeLeads.length} lid
                       </span>
                     )}
+                    </div>
                     {role === 'CEO' && (
                       <button className="btn-outline" style={{fontSize:'12px', padding:'6px 12px', marginLeft:'auto', background: selectMode ? 'var(--primary-soft)' : undefined, display:'inline-flex', alignItems:'center', gap:'6px'}}
                         onClick={()=>{ if(selectMode) exitSelectMode(); else setSelectMode(true); }}>
@@ -9635,7 +9663,7 @@ fetch('${webhookUrl}', {
                         <p style={{fontSize:'12px', color:'var(--text-muted)', marginBottom:'14px'}}>Har bir mijoz kartasida ko'rinadigan qo'shimcha ma'lumot maydonlarini sozlang. Misol: Byudjet, Kompaniya, Mahsulot va h.k.</p>
                         <div style={{display:'flex', flexDirection:'column', gap:'7px', marginBottom:'16px'}}>
                           {cardFields.map((cf, idx) => (
-                            <div key={cf.id} style={{display:'flex', gap:'8px', alignItems:'center', padding:'10px', background:'var(--bg-base)', border:'1px solid var(--border-light)', borderRadius:'8px'}}>
+                            <div key={cf.id} className="cf-row" style={{display:'flex', gap:'8px', alignItems:'center', padding:'10px', background:'var(--bg-base)', border:'1px solid var(--border-light)', borderRadius:'8px'}}>
                               <span style={{color:'var(--text-muted)', fontSize:'12px', width:'20px'}}>{idx+1}</span>
                               <input className="input-base" style={{marginBottom:0, flex:2}} placeholder="Maydon nomi (masalan: Byudjet)" value={cf.label} onChange={e=>setCardFields(cardFields.map(x=>x.id===cf.id?{...x,label:e.target.value}:x))} />
                               <input className="input-base" style={{marginBottom:0, flex:1}} placeholder="kalit (key)" value={cf.key} onChange={e=>setCardFields(cardFields.map(x=>x.id===cf.id?{...x,key:e.target.value.replace(/\s/g,'_')}:x))} />

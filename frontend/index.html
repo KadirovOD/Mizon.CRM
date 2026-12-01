@@ -2,7 +2,8 @@
 <html lang="uz">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#100F0F">
   <title>Mizon CRM</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -502,90 +503,219 @@ select.input-base option{background:var(--bg-surface);color:var(--text-main);}
 .budget-bar{height:4px;background:var(--surface-variant);border-radius:2px;overflow:hidden;margin-top:3px;}
 .budget-bar-fill{height:100%;border-radius:2px;background:#1877F2;}
 
-/* ===== MOBILE HAMBURGER (default hidden) ===== */
+/* ===== MOBILE (desktopda yashirin elementlar) ===== */
 .mobile-hamburger{display:none!important;}
 .mobile-backdrop{display:none;}
+.lead-mobile-tabs{display:none;}
+.mobile-filter-toggle{display:none!important;}
+.pipeline-filter-extra{display:contents;}
 
-/* ===== MOBILE RESPONSIVE (≤900px tablet, ≤768px phone) ===== */
+/* ===== MOBILE RESPONSIVE (≤900px planshet/telefon, ≤600px telefon) ===== */
 @media (max-width: 900px) {
+  html{-webkit-text-size-adjust:100%;}
+  body{min-height:100vh;min-height:100dvh;}
+  .app-container{height:100vh;height:100dvh;}
+
+  /* ── Yon menyu: ekran chetidan chiqadigan panel ── */
   .sidebar,
   .sidebar.collapsed{
     position:fixed;
     top:0;left:0;bottom:0;
-    width:260px;min-width:260px;
+    width:272px;min-width:272px;max-width:86vw;
     transform:translateX(-105%);
     transition:transform 0.25s ease;
     z-index:1500;
     box-shadow:0 0 40px rgba(0,0,0,0.5);
+    padding-top:env(safe-area-inset-top);
+    padding-bottom:env(safe-area-inset-bottom);
   }
-  /* Mobile'da collapse'ni bekor qilamiz — full sidebar chiqadi */
   .sidebar.collapsed .brand-name,
   .sidebar.collapsed .brand-role,
   .sidebar.collapsed .nav-section-label,
   .sidebar.collapsed .nav-item-label,
   .sidebar.collapsed .sidebar-user-info{display:revert;}
   .sidebar.collapsed .sidebar-brand{padding:18px 16px 14px;flex-direction:row;gap:10px;justify-content:flex-start;}
-  .sidebar.collapsed .nav-item{justify-content:flex-start;padding:9px 12px;}
+  .sidebar.collapsed .nav-item{justify-content:flex-start;padding:9px 12px;border-left-width:3px;}
+  .sidebar.collapsed .nav-item.active::before{display:none;}
+  .sidebar.collapsed .sidebar-user{justify-content:flex-start;padding:9px 12px;}
   .sidebar-toggle{display:none;}
   .sidebar.mobile-open,
   .sidebar.collapsed.mobile-open{transform:translateX(0);}
+  .nav-item{padding:12px 12px;font-size:14px;}
   .mobile-backdrop{
     display:block;
     position:fixed;inset:0;
-    background:rgba(0,0,0,0.45);
+    background:rgba(0,0,0,0.5);
     z-index:1400;
     backdrop-filter:blur(2px);
   }
   .mobile-hamburger{display:inline-flex!important;}
-  .topbar{padding:0 12px;gap:6px;}
-  .topbar-title{font-size:14px;}
-  .topbar-search input{width:140px;font-size:12px;}
-  .content-area{padding:14px 12px 28px;}
-  .lead-panel-body{grid-template-columns:1fr;}
-  .lead-profile-col{border-right:none;border-bottom:1px solid var(--outline-variant);max-height:42vh;}
-  .lead-panel-header{padding:12px 14px;}
+
+  /* ── Yuqori panel ── */
+  .topbar{padding:0 10px;gap:6px;height:calc(54px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top);}
+  .topbar-title{font-size:15px;max-width:calc(100vw - 190px);}
+  .topbar-search input{width:140px;font-size:16px;}
+  .icon-btn{width:40px;height:40px;}
+  .content-area{padding:12px 12px calc(28px + env(safe-area-inset-bottom));overflow-x:hidden;-webkit-overflow-scrolling:touch;}
+
+  /* ── Bildirishnomalar: ekran kengligida ── */
+  .notif-panel{position:fixed;top:calc(58px + env(safe-area-inset-top));left:8px;right:8px;width:auto;max-width:none;}
+  .notif-list{max-height:calc(100dvh - 190px);}
+
+  /* ── Kartalar, statistika ── */
   .stat-mini-grid{grid-template-columns:repeat(2,1fr);gap:8px;}
   .stat-mini{padding:12px 14px;}
   .stat-mini-value{font-size:22px;}
-  .kanban-col{min-width:260px;max-width:260px;}
-  .notif-panel{width:calc(100vw - 16px);max-width:370px;right:-8px;}
-  .large-modal-box{padding:18px;width:96%;max-height:92vh;}
-  .login-box{width:92%;padding:28px 22px;}
-  .pipeline-header{flex-direction:column;align-items:stretch;}
-  .filter-row{gap:6px;}
-  .filter-row > *{flex:1 1 calc(50% - 6px);min-width:0;}
+  .card{padding:16px;}
+  .card-value{font-size:24px;}
   .mod-header{flex-direction:column;gap:12px;}
   .mod-title{font-size:18px;}
-  .btn-primary,.btn-outline,.btn-success,.btn-danger{padding:9px 14px;font-size:12px;min-height:38px;}
-  .icon-btn{width:38px;height:38px;}
+
+  /* ── Inline-uslubdagi grid'lar (JSX ichidagi style="grid-template-columns:…") ── */
+  [style*="repeat(5, 1fr)"]{grid-template-columns:repeat(2,1fr)!important;}
+  [style*="repeat(5, 1fr)"] > :last-child:nth-child(odd){grid-column:1 / -1;}
+  [style*="repeat(5, 1fr)"]{gap:8px!important;}
+  [style*="repeat(5, 1fr)"] > .card{padding:12px 14px!important;}
+  [style*="repeat(5, 1fr)"] > .card > div:first-child{width:30px!important;height:30px!important;margin-bottom:8px!important;}
+  [style*="repeat(5, 1fr)"] > .card > div:last-child{font-size:22px!important;}
+  [style*="grid-template-columns: 1fr 1fr; gap: 14px"],
+  [style*="grid-template-columns: 1fr 1fr; gap: 12px"],
+  [style*="grid-template-columns: 1fr 1fr 1fr; gap: 10px"],
+  [style*="grid-template-columns: 1fr 320px"],
+  [style*="grid-template-columns: 340px 1fr"],
+  [style*="1fr 1fr auto"],
+  [style*="1fr 1fr 1fr auto"],
+  [style*="1fr 1fr 1fr 1fr auto"]{grid-template-columns:1fr!important;}
+  [style*="width: 400px"]{width:100%!important;}
+  [style*="grid-template-columns: auto-fill"],
+  [style*="repeat(auto-fill, minmax(260px"],
+  [style*="repeat(auto-fit, minmax(245px"],
+  [style*="repeat(auto-fill,minmax(240px"]{grid-template-columns:1fr!important;}
+
+  /* ── Modul ildizidagi katta ichki chekkalar (padding:24px/28px) mobilda ortiqcha ── */
+  .content-area > div[style*="padding: 24px"],
+  .content-area > div[style*="padding: 28px"]{padding:4px 0 8px!important;}
+  /* Kengligi kontentga bog'liq tab qatorlari — gorizontal aylanadi */
+  [style*="width: fit-content"][style*="display: flex"]{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;}
+  [style*="width: fit-content"][style*="display: flex"] > button{flex-shrink:0;white-space:nowrap;}
+
+  /* ── Chap-o'ng (space-between) qatorlar sig'masa — keyingi qatorga tushadi, kesilib qolmaydi ── */
+  .content-area [style*="display: flex"][style*="justify-content: space-between"]{flex-wrap:wrap;row-gap:8px;}
+  .content-area [style*="display: flex"][style*="justify-content: space-between"] > *{min-width:0;}
+
+  /* ── Sozlamalar: bosqich va karta-maydon qatorlari (ko'p elementli) ── */
+  .stage-row,.cf-row{flex-wrap:wrap;}
+  .stage-row > input.input-base{flex:1 1 calc(100% - 110px)!important;min-width:0;}
+  .stage-row > button{flex:1 1 auto;}
+  .stage-row > span[title]{margin-left:auto;}
+  .cf-row > input.input-base{flex:1 1 calc(50% - 8px)!important;min-width:0;}
+  .cf-row > select.input-base{width:auto!important;flex:1 1 90px;}
+
+  /* ── Modal oynalar ── */
+  div[style*="position: fixed"][style*="inset: 0"]{padding:10px!important;}
+  .login-box{width:92%!important;max-width:440px;padding:24px 18px!important;max-height:92vh;max-height:92dvh;overflow-y:auto;}
+  .large-modal-box{padding:18px;width:96%;max-height:92vh;max-height:92dvh;}
+
+  /* ── Filtr qatori, tugmalar, jadval ── */
+  .filter-row{gap:6px;}
+  .filter-row > *{flex:1 1 calc(50% - 6px);min-width:0;}
+  .btn-primary,.btn-outline,.btn-success,.btn-danger{padding:9px 14px;font-size:12px;min-height:40px;}
   th,td{padding:8px 10px;font-size:12px;}
-  .chat-input-area{padding:10px 12px;}
+  .settings-tab-bar{flex-wrap:wrap;}
+  .settings-tab{flex:1 1 calc(50% - 4px);font-size:12px;padding:10px 6px;}
+  .chart-bar-label{width:96px;}
+
+  /* ── iOS: maydonga bosganda sahifa kattalashib ketmasligi uchun 16px ── */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  select,textarea{font-size:16px!important;}
+
+  /* ── Sotuv varonkasi ── */
+  .pipeline-header{margin-bottom:8px;gap:8px;}
+  .pipeline-title{display:none;}
+  .pipeline-actions{display:grid!important;grid-template-columns:1fr auto auto;gap:8px!important;width:100%;}
+  .pipeline-actions > .glass-dd{grid-column:1 / -1;order:-2;width:100%;}
+  .pipeline-actions .glass-dd-trigger,.pipeline-actions .filter-glass{width:100%;min-width:0!important;}
+  .pipeline-actions > .btn-primary{order:-1;justify-content:center;}
+  /* Import/Eksport — faqat ikonka (matn yashiriladi, title saqlanadi) */
+  .pipeline-actions > .btn-outline{font-size:0!important;gap:0;width:42px;min-width:42px;padding:0!important;justify-content:center;}
+  .pipeline-actions > .btn-outline svg{margin:0;}
+  .pipeline-filterbar{padding:8px 4px!important;gap:8px!important;}
+  .pipeline-filterbar .search-glass{flex:1 1 0;min-width:0;max-width:none;height:40px;}
+  .mobile-filter-toggle{display:inline-flex!important;align-items:center;gap:6px;height:40px;padding:0 12px;flex-shrink:0;}
+  .mobile-filter-toggle.has-active{border-color:var(--primary);color:var(--primary);}
+  .pipeline-filterbar > .btn-outline:not(.mobile-filter-toggle){font-size:0!important;gap:0!important;width:40px;min-width:40px;height:40px;padding:0!important;justify-content:center;flex-shrink:0;margin-left:0!important;}
+  .pipeline-filter-extra{display:none;}
+  .pipeline-filterbar.filters-open .pipeline-filter-extra{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;align-items:center;}
+  .pipeline-filter-extra .glass-dd{width:100%;min-width:0!important;}
+  .pipeline-filter-extra .glass-dd-trigger,.pipeline-filter-extra .filter-glass{width:100%;min-width:0!important;height:40px;}
+  .pipeline-filter-extra > .btn-outline,.pipeline-filter-extra > span{grid-column:1 / -1;}
+  .kanban-board{gap:10px;padding:10px 2px 12px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;}
+  .kanban-col{min-width:min(84vw,340px);max-width:min(84vw,340px);scroll-snap-align:center;}
+  .kanban-cards{min-height:120px;}
+  .k-card{padding:12px 14px;}
+  [style*="width: 36px"][style*="height: 64px"]{display:none!important;}
+
+  /* ── Lid paneli: to'liq ekran, "Ma'lumot" / "Yozishma" tablari ── */
+  .lead-panel-overlay{height:100vh;height:100dvh;}
+  .lead-panel-header{padding:10px 12px;padding-top:calc(10px + env(safe-area-inset-top));gap:8px;}
+  .lead-hdr-main{flex:1;min-width:0;gap:10px!important;}
+  .lead-hdr-main .avatar{width:36px!important;height:36px!important;font-size:13px!important;}
+  .lead-hdr-name{flex:1;min-width:0;}
+  .lead-hdr-title{font-size:15px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .lead-hdr-status{display:none;}
+  .lead-hdr-actions .btn-label{display:none;}
+  .lead-hdr-actions button{width:40px;height:40px;padding:0!important;justify-content:center;}
+  .lead-sync-pill{
+    position:fixed;top:calc(64px + env(safe-area-inset-top));left:0;right:0;margin:0 auto;
+    width:fit-content;max-width:calc(100vw - 24px);z-index:300;
+    background:var(--bg-surface)!important;box-shadow:0 6px 20px rgba(0,0,0,0.35);
+  }
+  /* Planshet (601–900px): ikki ustun yonma-yon, torroq profil ustuni */
+  .lead-panel-body{grid-template-columns:minmax(300px,38%) 1fr;}
+  .lead-profile-col{padding:14px 14px 24px;}
+  .operator-bar{padding:6px 12px;}
+  .lead-pinned-task{padding:9px 12px;}
   .chat-logs-area{padding:12px;}
+  .chat-input-area{padding:10px 12px calc(10px + env(safe-area-inset-bottom));}
   .msg-bubble{max-width:88%;}
+  .phone-menu{min-width:0;width:min(280px,calc(100vw - 48px));}
+}
+
+/* Telefon (≤700px): lid paneli "Ma'lumot" / "Yozishma" tablari bilan */
+@media (max-width: 700px) {
+  .lead-mobile-tabs{display:flex;gap:6px;padding:8px 12px;background:var(--bg-surface);border-bottom:1px solid var(--outline-variant);flex-shrink:0;}
+  .lead-mobile-tabs button{
+    flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:40px;
+    border:1px solid var(--outline-variant);background:transparent;color:var(--text-secondary);
+    border-radius:var(--radius-md);font-family:var(--font-label);font-size:13px;font-weight:600;cursor:pointer;
+  }
+  .lead-mobile-tabs button.active{background:rgba(90,223,129,0.1);color:var(--primary);border-color:var(--primary);}
+  .lead-mobile-tabs .material-symbols-outlined{font-size:19px;}
+  .lead-panel-body{display:flex;flex-direction:column;}
+  .lead-profile-col,.lead-chat-col{flex:1;min-height:0;max-height:none;}
+  .lead-panel-body[data-mtab="profile"] .lead-chat-col{display:none;}
+  .lead-panel-body[data-mtab="chat"] .lead-profile-col{display:none;}
+  .lead-profile-col{border-right:none;border-bottom:none;padding:14px 12px calc(24px + env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch;}
 }
 
 @media (max-width: 600px) {
-  .topbar{padding:0 8px;height:54px;}
+  .topbar{padding-left:6px;padding-right:6px;}
   .topbar-search{display:none;}
-  .content-area{padding:10px 10px 24px;}
+  .content-area{padding:10px 10px calc(24px + env(safe-area-inset-bottom));}
   .stat-mini-grid{grid-template-columns:1fr 1fr;}
   .card{padding:14px;}
   .card-value{font-size:22px;}
-  .lead-profile-col{padding:14px;}
-  .lead-panel-header{padding:10px 12px;}
-  .kanban-board{gap:10px;}
-  .kanban-col{min-width:240px;max-width:240px;}
-  .settings-tab-bar{flex-wrap:wrap;}
-  .settings-tab{flex:1 1 calc(50% - 4px);font-size:11px;padding:8px 6px;}
-  .notif-panel{width:calc(100vw - 12px);right:-6px;max-width:none;}
-  .notif-list{max-height:60vh;}
-  table{display:block;overflow-x:auto;white-space:nowrap;}
+  .lead-profile-col{padding:12px 10px calc(24px + env(safe-area-inset-bottom));}
+  table{display:block;overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch;}
+  .login-box{padding:22px 16px!important;}
 }
 
-/* Larger touch targets */
+/* Sensorli qurilmalar: kattaroq bosish maydonlari, hover'siz ko'rinadigan boshqaruvlar */
 @media (hover: none) and (pointer: coarse) {
-  .nav-item{padding:11px 12px;}
-  .btn-primary,.btn-outline,.btn-success,.btn-danger{min-height:40px;}
+  .nav-item{padding:12px 12px;}
+  .btn-primary,.btn-outline,.btn-success,.btn-danger{min-height:42px;}
+  .notif-item > button{opacity:1!important;padding:6px 8px!important;}
+  .k-card:hover,.card.clickable:hover,.stat-mini.clickable:hover{transform:none;}
 }
   </style>
   <script src="/react.production.min.js"></script>
